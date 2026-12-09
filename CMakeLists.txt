@@ -61,11 +61,11 @@ if(RND_BUILD_APP OR RND_BUILD_PROBE)
             message(STATUS "Using JUCE at ${JUCE_PATH}")
             add_subdirectory("${JUCE_PATH}" JUCE)
         else()
-            message(STATUS "JUCE not found locally - fetching juce-framework/JUCE 8.0.13")
+            message(STATUS "JUCE not found locally - fetching juce-framework/JUCE 9.0.7")
             include(FetchContent)
             FetchContent_Declare(JUCE
                 GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-                GIT_TAG 8.0.13
+                GIT_TAG 9.0.7
                 GIT_SHALLOW TRUE)
             FetchContent_MakeAvailable(JUCE)
         endif()
