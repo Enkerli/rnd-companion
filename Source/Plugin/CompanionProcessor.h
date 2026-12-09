@@ -6,6 +6,7 @@
 #include "../App/CompanionModel.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "../../enkerli-juce/src/StateNotifier.h"
 
 class CompanionProcessor : public juce::AudioProcessor
 {
@@ -41,6 +42,9 @@ public:
 private:
     CompanionModel companionModel;
     double currentSampleRate { 44100.0 };
+
+    // Last, so it stops first: tells the host when state outside the parameters changes.
+    enkerli::StateNotifier stateNotifier { *this };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CompanionProcessor)
 };
