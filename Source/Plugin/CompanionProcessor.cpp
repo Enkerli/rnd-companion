@@ -36,6 +36,7 @@ void CompanionProcessor::getStateInformation (juce::MemoryBlock& destination)
 
 void CompanionProcessor::setStateInformation (const void* data, int size)
 {
+    stateNotifier.restored();   // a load is the new starting point, not an edit
     if (auto xml = getXmlFromBinary (data, size))
     {
         const auto state = juce::ValueTree::fromXml (*xml);
