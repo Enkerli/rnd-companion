@@ -94,6 +94,11 @@ static void testSeedTextRoundTrip()
     CHECK (rnd::parseSeed ("  0xaa442ce7  ") == capturedSeed);
     CHECK (rnd::parseSeed ("aa442ce7") == capturedSeed);
 
+    // The plugin saves the seed as formatSeed text and reads it back with
+    // parseSeed, so every seed has to survive that trip, the extremes too.
+    for (const std::uint32_t seed : { 0u, 1u, capturedSeed, 0x7fffffffu, 0xffffffffu })
+        CHECK (rnd::parseSeed (rnd::formatSeed (seed)) == seed);
+
     // Digits-only input is decimal, so a tempo-looking number means itself.
     CHECK (rnd::parseSeed ("125") == 125u);
     CHECK (rnd::parseSeed ("0x125") == 0x125u);

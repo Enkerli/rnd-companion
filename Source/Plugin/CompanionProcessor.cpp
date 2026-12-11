@@ -48,6 +48,12 @@ void CompanionProcessor::setStateInformation (const void* data, int size)
 
         const int theme = state.getProperty ("theme", 0);
         companionModel.setThemeMode (static_cast<CompanionModel::ThemeMode> (juce::jlimit (0, 2, theme)));
+
+        // Saved by getStateInformation but never read back until now, so a
+        // reopened project left the RND on whatever seed it last played.
+        if (state.hasProperty ("seed"))
+            if (const auto seed = rnd::parseSeed (state["seed"].toString().toStdString()))
+                companionModel.restoreSeed (*seed);
     }
 }
 
