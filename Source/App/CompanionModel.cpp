@@ -260,8 +260,29 @@ void CompanionModel::processHostMidi (juce::MidiBuffer& midi, double sampleRate,
     }
 }
 
+void CompanionModel::restoreSeed (std::uint32_t seed) noexcept
+{
+    pendingRestoreSeed.store (static_cast<std::int64_t> (seed));
+}
+
 void CompanionModel::timerCallback()
 {
+    // A session's seed waits here until something can carry it: the host
+    // stream is always there to queue into; our own port only once opened
+    // (the editor opens it, so a closed window keeps the seed waiting).
+    if (const auto pending = pendingRestoreSeed.load(); pending >= 0
+        && (currentTransport != Transport::direct || deviceLink.hasOutput()))
+    {
+        pendingRestoreSeed.store (-1);
+        const auto seed = static_cast<std::uint32_t> (pending);
+
+        if (deviceStatus.seed != seed)
+        {
+            sendSeed (seed);
+            log ("Restored the saved session's seed");
+        }
+    }
+
     std::vector<std::vector<std::uint8_t>> batch;
 
     {

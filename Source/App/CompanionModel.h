@@ -16,6 +16,8 @@
 
 #include <juce_events/juce_events.h>
 
+#include <atomic>
+#include <cstdint>
 #include <functional>
 #include <vector>
 
@@ -55,6 +57,13 @@ public:
 
     //==============================================================================
     void sendSeed (std::uint32_t seed);
+
+    /// Brings the device back to the seed a saved session was on. Safe from
+    /// any thread (hosts may load state off the message thread): it only
+    /// records the seed, and the timer sends it once there is a way to reach
+    /// the device -- at once for the host stream, or as soon as our own port
+    /// opens. Skipped if the device is already on that seed.
+    void restoreSeed (std::uint32_t seed) noexcept;
     void requestStatusDump();
     void sendScale (int scaleIndex);
     void sendTonic (int pitchClass);
@@ -102,6 +111,10 @@ private:
     rnd::DeviceStatus deviceStatus;
     Transport         currentTransport { Transport::direct };
     ThemeMode         currentTheme { ThemeMode::automatic };
+
+    /// A seed from a loaded session, waiting for a route to the device.
+    /// -1 means none. 64-bit so every 32-bit seed fits beside the sentinel.
+    std::atomic<std::int64_t> pendingRestoreSeed { -1 };
 
     /// Guards the auto-capture against the device's repeated status broadcasts.
     std::optional<std::uint32_t> lastAutoCapturedSeed;
