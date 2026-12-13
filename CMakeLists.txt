@@ -129,16 +129,16 @@ if(RND_BUILD_APP)
         target_include_directories(RndCompanion PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
 # ── The WebUI ────────────────────────────────────────────────────────────────
-# The UI is an app in the monorepo (music-suite/apps/rnd-companion), like the
+# The UI is an app in the monorepo (mtilt-suite/apps/rnd-companion), like the
 # other five the plugins embed. This locates it, bundles it with esbuild, and
 # embeds the result -- so the plugin and the browser run the same code and a
 # design change lands in one place.
-set(RND_WEBUI_DIR "${CMAKE_SOURCE_DIR}/../music-suite/apps/rnd-companion"
-    CACHE PATH "Path to the RND Companion WebUI source (music-suite/apps/rnd-companion)")
+set(RND_WEBUI_DIR "${CMAKE_SOURCE_DIR}/../mtilt-suite/apps/rnd-companion"
+    CACHE PATH "Path to the RND Companion WebUI source (mtilt-suite/apps/rnd-companion)")
 include("${CMAKE_CURRENT_SOURCE_DIR}/webui.local.cmake" OPTIONAL)
 
 if(NOT EXISTS "${RND_WEBUI_DIR}/main.js")
-    foreach(_cand "${CMAKE_SOURCE_DIR}/../apps/rnd-companion" "${CMAKE_SOURCE_DIR}/../mtilt-suite/apps/rnd-companion"
+    foreach(_cand "${CMAKE_SOURCE_DIR}/../apps/rnd-companion" "${CMAKE_SOURCE_DIR}/../music-suite/apps/rnd-companion"
             "$ENV{MTILT_SUITE}/apps/rnd-companion" "$ENV{MUSIC_SUITE}/apps/rnd-companion")
         if(EXISTS "${_cand}/main.js")
             set(RND_WEBUI_DIR "${_cand}" CACHE PATH "Path to the RND Companion WebUI source" FORCE)
@@ -153,9 +153,9 @@ set(WEBUI_BUILD "${CMAKE_CURRENT_BINARY_DIR}/webui")
 if(NOT EXISTS "${WEBUI_DIR}/main.js")
     message(FATAL_ERROR
         "RND Companion WebUI source not found at ${WEBUI_DIR}. It lives in the "
-        "music-suite monorepo (apps/rnd-companion). Check out music-suite next "
+        "mtilt-suite monorepo (apps/rnd-companion). Check out mtilt-suite next "
         "to this repo, set RND_WEBUI_DIR in webui.local.cmake, or export "
-        "MTILT_SUITE=/path/to/the/checkout (a sibling named mtilt-suite is found too).")
+        "MTILT_SUITE=/path/to/the/checkout (a sibling still named music-suite is found too).")
 endif()
 
 find_program(NPXCMD npx)
