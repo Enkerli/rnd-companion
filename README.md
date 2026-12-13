@@ -3,7 +3,7 @@
 Capture and send patch seeds on a [Cymaforma RND Synth](https://www.cymaforma.com/rnd-synth),
 and keep a curated library of the ones worth remembering.
 
-Part of the [Enkerli music suite](https://github.com/enkerli/music-suite). Public domain (Unlicense).
+Part of the [MTILT Suite](https://github.com/Enkerli/mtilt-suite). Public domain (Unlicense).
 
 ## Two transports, and why
 
@@ -153,7 +153,7 @@ Workspace component for modular work.
 ## Elsewhere in the suite
 
 The wire codec has a TypeScript twin, `@enkerli/rnd` in the
-[music-suite](https://github.com/Enkerli/music-suite) monorepo, checked against
+[mtilt-suite](https://github.com/Enkerli/mtilt-suite) monorepo, checked against
 the same vectors as the C++ here so the two cannot drift. It backs two more
 surfaces:
 
