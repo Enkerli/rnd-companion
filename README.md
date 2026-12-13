@@ -38,7 +38,7 @@ docs/SYSEX_PASSTHROUGH.md  Per-host SysEx results and how to reproduce them.
 ```
 
 **The UI is not in this repo.** It lives in the monorepo at
-`music-suite/apps/rnd-companion` and is bundled into the plugin at build time,
+`mtilt-suite/apps/rnd-companion` and is bundled into the plugin at build time,
 the way the suite's other five embedded apps are. That is deliberate: it used
 to be a JUCE `LookAndFeel` re-implementing `components.css` by eye, and every
 design pass cost a round of geometry and colour bugs. Now the shipping
