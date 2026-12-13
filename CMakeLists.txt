@@ -138,7 +138,8 @@ set(RND_WEBUI_DIR "${CMAKE_SOURCE_DIR}/../music-suite/apps/rnd-companion"
 include("${CMAKE_CURRENT_SOURCE_DIR}/webui.local.cmake" OPTIONAL)
 
 if(NOT EXISTS "${RND_WEBUI_DIR}/main.js")
-    foreach(_cand "${CMAKE_SOURCE_DIR}/../apps/rnd-companion" "$ENV{MUSIC_SUITE}/apps/rnd-companion")
+    foreach(_cand "${CMAKE_SOURCE_DIR}/../apps/rnd-companion" "${CMAKE_SOURCE_DIR}/../mtilt-suite/apps/rnd-companion"
+            "$ENV{MTILT_SUITE}/apps/rnd-companion" "$ENV{MUSIC_SUITE}/apps/rnd-companion")
         if(EXISTS "${_cand}/main.js")
             set(RND_WEBUI_DIR "${_cand}" CACHE PATH "Path to the RND Companion WebUI source" FORCE)
             break()
@@ -154,7 +155,7 @@ if(NOT EXISTS "${WEBUI_DIR}/main.js")
         "RND Companion WebUI source not found at ${WEBUI_DIR}. It lives in the "
         "music-suite monorepo (apps/rnd-companion). Check out music-suite next "
         "to this repo, set RND_WEBUI_DIR in webui.local.cmake, or export "
-        "MUSIC_SUITE=/path/to/music-suite.")
+        "MTILT_SUITE=/path/to/the/checkout (a sibling named mtilt-suite is found too).")
 endif()
 
 find_program(NPXCMD npx)
