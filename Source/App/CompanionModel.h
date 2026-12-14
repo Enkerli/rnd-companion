@@ -87,8 +87,8 @@ public:
     /// their own, and `done` is called back on the message thread.
     void keepTake (std::function<void (const rndtake::Kept&)> done);
 
-    /// Where takes go: <Music>/MTILT/Takes on a desktop, the app's own
-    /// Documents/Takes on iPad (until the suite's App Group reaches this plugin).
+    /// Where takes go: the suite's takes folder (it moves with the library; on
+    /// iPad, Documents/MTILT/Takes in the app's own sandbox for now).
     static juce::File takesFolder();
 
     /// Opens the RND if nothing is open yet and one is present. This app is

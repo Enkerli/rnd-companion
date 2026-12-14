@@ -394,13 +394,9 @@ std::vector<std::uint8_t> midiFile (const Request& r, const Stretch& s)
 
 fs::path defaultTakesRoot()
 {
-#if defined(_WIN32)
-    const char* home = std::getenv ("USERPROFILE");
-#else
-    const char* home = std::getenv ("HOME");
-#endif
-    if (home == nullptr || *home == 0) return {};
-    return fs::path (home) / "Music" / "MTILT" / "Takes";
+    // The suite's takes folder: <Music>/MTILT/Takes, or Takes/ in the folder
+    // the musicker moved the library to (LIBRARY_SPEC §10).
+    return enkerli::suitelib::takesDir();
 }
 
 Kept keep (const Request& r, const fs::path& takesRoot)

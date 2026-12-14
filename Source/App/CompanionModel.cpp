@@ -343,11 +343,10 @@ void CompanionModel::seedChanged (std::uint32_t seed)
 
 juce::File CompanionModel::takesFolder()
 {
-   #if JUCE_IOS
-    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Takes");
-   #else
-    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("MTILT").getChildFile ("Takes");
-   #endif
+    // The suite's rule (SuiteLibrary.hpp takesDir()): <Music>/MTILT/Takes, the
+    // moved library's Takes/, or Documents/MTILT/Takes in the iPad sandbox.
+    const auto u = rndtake::defaultTakesRoot().u8string();
+    return juce::File (juce::String::fromUTF8 (reinterpret_cast<const char*> (u.c_str())));
 }
 
 void CompanionModel::keepTake (std::function<void (const rndtake::Kept&)> done)

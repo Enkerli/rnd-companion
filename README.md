@@ -186,7 +186,7 @@ format (mtilt-suite `docs/LIBRARY_SPEC.md` §8):
 
 It is announced to the suite library with one item (kind `clip`, format
 `mtilt-take`), so the Take Player lists and plays it. On iPad the folder is the
-app's own `Documents/Takes` until the suite's App Group reaches this plugin.
+app's own `Documents/MTILT/Takes` until the suite's App Group reaches this plugin. On a desktop the folder moves with the library when it is moved (LIBRARY_SPEC §10).
 
 **Sound in the same take.** The companion hears no audio. Keep also leaves a
 keep call (§8.1) for the same stretch, so a piece that keeps its own memory of

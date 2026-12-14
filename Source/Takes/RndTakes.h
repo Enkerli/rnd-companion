@@ -168,8 +168,9 @@ struct Kept
 /// and its keep call. Not for the audio thread: it writes files.
 Kept keep (const Request&, const std::filesystem::path& takesRoot);
 
-/// `<home>/Music/MTILT/Takes` (desktop). On iPad the caller passes the app's
-/// Documents/Takes instead.
+/// The suite's takes folder (SuiteLibrary.hpp takesDir(): <Music>/MTILT/Takes,
+/// or the moved library's Takes/). On iPad the caller passes the app's
+/// Documents/MTILT/Takes, which takesDir() gives there too.
 std::filesystem::path defaultTakesRoot();
 
 /// "0x1a2b3c4d", as rnd::formatSeed writes it.
