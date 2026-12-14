@@ -168,6 +168,37 @@ surfaces:
 If you change the protocol here, change `packages/rnd/vectors/frames.json`
 there, and vice versa.
 
+## Keeping takes
+
+The RND sends what it plays as ordinary notes, one MIDI channel per track, so
+the companion remembers the last ten minutes of them (from its own port, or
+from the host's stream when that is how the RND reaches it). **Keep** writes
+what the device played since its seed last changed as a take in the suite's
+format (mtilt-suite `docs/LIBRARY_SPEC.md` §8):
+
+```
+~/Music/MTILT/Takes/RND Companion/<date time> RND <seed>/
+  take.json       a notes lane per track that played, the seeds as markers, a seed lane
+  take.mid        type 1: tempo and seed markers, then one track per RND track
+  state/rnd.json  the seed, and only what the device itself reported about it
+                  (tempo, tonic, scale, engines), plus the tracks you had muted
+```
+
+It is announced to the suite library with one item (kind `clip`, format
+`mtilt-take`), so the Take Player lists and plays it. On iPad the folder is the
+app's own `Documents/MTILT/Takes` until the suite's App Group reaches this plugin. On a desktop the folder moves with the library when it is moved (LIBRARY_SPEC §10).
+
+**Sound in the same take.** The companion hears no audio. Keep also leaves a
+keep call (§8.1) for the same stretch, so a piece that keeps its own memory of
+sound, such as Cushion placed on the RND's audio in the same host, adds that
+sound to the take folder.
+
+`take.mid` is written at 120 BPM with its times right in seconds: the tempo the
+RND reports has not been shown to match its note grid (PROTOCOL.md), so the take
+does not claim a clock. `Tests/TakeTests.cpp` checks the cut and the files
+against made-up notes. **Nobody has kept a take from a real RND yet**, and
+nobody has listened to one.
+
 ## Recording the four audio channels
 
 Not a job for this plugin — the RND presents four USB audio inputs (pre-reverb,

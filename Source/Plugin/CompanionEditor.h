@@ -14,7 +14,8 @@
 //   JS -> C++   uiReady sendSeed readDevice sendScale sendRoot sendVolume
 //               sendReverb setTransport openInput openOutput findDevice
 //               rescan capture rate setNote remove exportLibrary importLibrary
-//   C++ -> JS   status library ports transport log
+//               keepTake
+//   C++ -> JS   status library ports transport log takeKept
 
 #include "../App/CompanionModel.h"
 #include "CompanionProcessor.h"
