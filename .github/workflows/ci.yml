@@ -24,3 +24,15 @@ jobs:
       # The SysEx probe is a diagnostic, not something anybody installs, and
       # building it doubled every leg.
       cmake-args: -DRND_BUILD_PROBE=OFF
+
+  # The protocol and take tests: plain C++, no JUCE and no WebUI, so they run
+  # in a minute on their own. build-plugin.yml above only compiles.
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run the tests
+        run: |
+          cmake -S . -B build -DRND_BUILD_APP=OFF -DRND_BUILD_PROBE=OFF
+          cmake --build build -j4
+          ctest --test-dir build --output-on-failure

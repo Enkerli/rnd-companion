@@ -7,6 +7,7 @@
 // business.
 
 #include "../Protocol/RndProtocol.h"
+#include "../Takes/RndTakes.h"
 #include "RndCommands.h"
 
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -55,10 +56,17 @@ public:
     /// Sends built commands. Delayed ones are scheduled, never slept on.
     void send (const rndcmd::Commands&);
 
+    /// Where the device's own notes go as they arrive (its sequences, one
+    /// channel per track), so Keep can make a take of them afterwards. Set once
+    /// by the model before any port opens; written on the MIDI thread only.
+    void rememberNotesIn (rndtake::NoteMemory* memory) noexcept { noteMemory = memory; }
+
 private:
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
     void handleAsyncUpdate() override;
     void log (const juce::String& text);
+
+    rndtake::NoteMemory* noteMemory = nullptr;
 
     std::unique_ptr<juce::MidiInput>  midiInput;
     std::unique_ptr<juce::MidiOutput> midiOutput;

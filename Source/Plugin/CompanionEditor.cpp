@@ -163,6 +163,33 @@ enkerli::BridgedWebView::EventMap CompanionEditor::makeEvents()
         { "findDevice", [this] (const juce::var&) { model.link().connectToRnd(); pushPorts(); } },
         { "rescan",     [this] (const juce::var&) { pushPorts(); } },
 
+        // ── Takes ───────────────────────────────────────────────────────────
+        { "keepTake", [this] (const juce::var&)
+            {
+                juce::Component::SafePointer<CompanionEditor> safe (this);
+                model.keepTake ([safe] (const rndtake::Kept& kept)
+                {
+                    if (safe == nullptr)
+                        return;   // the take is written either way; only the answer is lost
+                    const auto folder = juce::String (kept.folder.string());
+                    safe->web.emit ("takeKept", objectWith ({
+                        { "ok", kept.ok },
+                        { "error", juce::String (kept.error) },
+                        { "folder", folder },
+                        { "name", juce::File (folder).getFileName() },
+                        { "seconds", kept.seconds },
+                        { "notes", kept.notes },
+                        { "tracks", kept.tracks },
+                        { "libraryItem", juce::String (kept.item) },
+                        { "libraryError", juce::String (kept.itemError) },
+                        { "keepCall", juce::String (kept.call) },
+                    }));
+                    safe->log (kept.ok ? "Kept " + juce::File (folder).getFileName()
+                                             + (kept.item.empty() ? " (not in the library: " + juce::String (kept.itemError) + ")" : juce::String())
+                                       : "Nothing kept: " + juce::String (kept.error));
+                });
+            } },
+
         // ── Library ─────────────────────────────────────────────────────────
         { "rate", [this] (const juce::var& v)
             {

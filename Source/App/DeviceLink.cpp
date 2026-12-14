@@ -112,7 +112,13 @@ void DeviceLink::closeOutput()
 void DeviceLink::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message)
 {
     if (! message.isSysEx())
+    {
+        // Timed on arrival, on the shared clock, rather than by JUCE's own
+        // timestamp: a keep call has to mean the same moment to another piece.
+        if (noteMemory != nullptr)
+            noteMemory->push (rndtake::steadyNanos(), message.getRawData(), message.getRawDataSize());
         return;
+    }
 
     // getSysExData() skips the leading F0 and the size excludes the trailing
     // F7. The parser accepts the frame with or without them.

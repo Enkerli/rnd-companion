@@ -39,6 +39,15 @@ if(RND_BUILD_TESTS)
     endif()
 
     add_test(NAME protocol COMMAND rnd_protocol_tests)
+
+    # Takes: the note memory, what Keep cuts out of it, and the files it
+    # writes (take folder, library item, keep call). No JUCE, no device.
+    add_executable(rnd_take_tests Tests/TakeTests.cpp Source/Takes/RndTakes.cpp Tests/SmfScanner.h)
+    target_link_libraries(rnd_take_tests PRIVATE rnd_protocol)
+    if(NOT MSVC)
+        target_compile_options(rnd_take_tests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME takes COMMAND rnd_take_tests)
 endif()
 
 # ── JUCE ─────────────────────────────────────────────────────────────────────
@@ -220,7 +229,8 @@ endif()
             Source/App/CompanionModel.cpp
             Source/App/DeviceLink.cpp
             Source/App/RndCommands.cpp
-            Source/App/SeedLibrary.cpp)
+            Source/App/SeedLibrary.cpp
+            Source/Takes/RndTakes.cpp)
 
         # enkerli-juce's file helpers: a plain FileChooser does nothing inside an
         # AUv3 app extension. On iOS these become a share sheet and a document

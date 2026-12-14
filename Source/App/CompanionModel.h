@@ -79,6 +79,18 @@ public:
     /// sits in a half-applied state.
     void applyTrackMutes (const std::vector<int>& mutedTracks, int trackCount);
 
+    //==============================================================================
+    // Takes (Source/Takes/RndTakes.h)
+
+    /// Keeps what the device played since its seed last changed, as a take in
+    /// the suite's format. Message thread; the files are written on a thread of
+    /// their own, and `done` is called back on the message thread.
+    void keepTake (std::function<void (const rndtake::Kept&)> done);
+
+    /// Where takes go: <Music>/MTILT/Takes on a desktop, the app's own
+    /// Documents/Takes on iPad (until the suite's App Group reaches this plugin).
+    static juce::File takesFolder();
+
     /// Opens the RND if nothing is open yet and one is present. This app is
     /// for one device, so making the user hunt for it in a dropdown is asking
     /// a question with only one answer. Never steals a port the person chose:
@@ -115,6 +127,15 @@ private:
     /// A seed from a loaded session, waiting for a route to the device.
     /// -1 means none. 64-bit so every 32-bit seed fits beside the sentinel.
     std::atomic<std::int64_t> pendingRestoreSeed { -1 };
+
+    /// The device moved to a new seed: remembered for Keep, which starts a take there.
+    void seedChanged (std::uint32_t seed);
+
+    /// The device's notes as they arrived: by our own port (MIDI thread) and
+    /// in the host's stream (audio thread). One writer each.
+    rndtake::NoteMemory directNotes, hostNotes;
+    std::vector<rndtake::SeedAt> seedChanges;          // message thread
+    std::optional<std::vector<int>> currentMutes;      // message thread; reset by a new seed
 
     /// Guards the auto-capture against the device's repeated status broadcasts.
     std::optional<std::uint32_t> lastAutoCapturedSeed;

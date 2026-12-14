@@ -1,11 +1,13 @@
 #include "CompanionModel.h"
 
 #include <algorithm>
+#include <thread>
 
 CompanionModel::CompanionModel()
 {
     deviceLink.onMessage = [this] (const rnd::Message& message) { handleMessage (message); };
     deviceLink.onLog     = [this] (const juce::String& text) { log (text); };
+    deviceLink.rememberNotesIn (&directNotes);
 
     seedLibrary.load();
 
@@ -62,6 +64,8 @@ void CompanionModel::sendSeed (std::uint32_t seed)
 
     // Show it now; the device echoes back in its own time. Drop the rest of the
     // status: it described the previous patch.
+    if (deviceStatus.seed != seed)
+        seedChanged (seed);
     deviceStatus.seed = seed;
     deviceStatus.patchMode.reset();
     deviceStatus.tempoBpm.reset();
@@ -112,6 +116,7 @@ void CompanionModel::sendTrackVolume (int trackIndex, int value, bool announce)
 void CompanionModel::applyTrackMutes (const std::vector<int>& mutedTracks, int trackCount)
 {
     const int tracks = juce::jlimit (1, rnd::maxTracks, trackCount);
+    currentMutes = mutedTracks;
 
     for (int track = 0; track < tracks; ++track)
     {
@@ -164,7 +169,10 @@ void CompanionModel::handleMessage (const rnd::Message& message)
     deviceStatus.apply (message);
 
     if (wasSeed && deviceStatus.seed != previousSeed)
+    {
+        seedChanged (*deviceStatus.seed);
         log ("Device is on " + juce::String (rnd::formatSeed (*deviceStatus.seed)));
+    }
 
     // A dump arrives as 10 -> 20 -> 21 -> 22 x N, so the globals frame is the
     // first moment a seed's metadata is known -- but NOT the last: the engine
@@ -200,6 +208,19 @@ void CompanionModel::log (const juce::String& text)
 //==============================================================================
 void CompanionModel::processHostMidi (juce::MidiBuffer& midi, double sampleRate, int numSamples)
 {
+    // Whatever the route, the notes the host hands us may be the device's
+    // (in AUM the RND's output is wired into the companion), so they are
+    // remembered for Keep, timed on the shared clock from this block's start.
+    if (! midi.isEmpty())
+    {
+        const auto blockNs = rndtake::steadyNanos();
+        const double nsPerSample = sampleRate > 0.0 ? 1.0e9 / sampleRate : 0.0;
+        for (const auto metadata : midi)
+            if (metadata.numBytes <= 3)
+                hostNotes.push (blockNs + static_cast<std::int64_t> (metadata.samplePosition * nsPerSample),
+                                metadata.data, metadata.numBytes);
+    }
+
     if (currentTransport != Transport::direct)
     {
         // We *consume* RND SysEx rather than passing it on. In AUM it is easy to
@@ -306,4 +327,67 @@ void CompanionModel::timerCallback()
         }
         // Foreign SysEx is somebody else's business; ignore it silently.
     }
+}
+
+//==============================================================================
+void CompanionModel::seedChanged (std::uint32_t seed)
+{
+    seedChanges.push_back ({ rndtake::steadyNanos(), seed });
+    currentMutes.reset();   // they were the last seed's
+
+    // Ten minutes is as far back as the notes go; a few hundred changes is plenty.
+    const auto oldest = rndtake::steadyNanos() - rndtake::NoteMemory::kReachNs;
+    while (seedChanges.size() > 1 && (seedChanges[1].ns < oldest || seedChanges.size() > 512))
+        seedChanges.erase (seedChanges.begin());
+}
+
+juce::File CompanionModel::takesFolder()
+{
+   #if JUCE_IOS
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Takes");
+   #else
+    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("MTILT").getChildFile ("Takes");
+   #endif
+}
+
+void CompanionModel::keepTake (std::function<void (const rndtake::Kept&)> done)
+{
+    rndtake::Request request;
+    request.nowNs = rndtake::steadyNanos();
+    const auto from = request.nowNs - rndtake::NoteMemory::kReachNs;
+    request.seeds = seedChanges;
+
+    // Our own port is the device for certain; the host's stream is whatever
+    // was wired in. So the port's notes win when they hold a take, and the
+    // host's are used only when they don't (AUM, routed through the host).
+    request.events = directNotes.since (from);
+    request.source = "direct port";
+    if (! rndtake::chooseStretch (request.events, request.seeds, request.nowNs).ok)
+    {
+        auto viaHost = hostNotes.since (from);
+        if (rndtake::chooseStretch (viaHost, request.seeds, request.nowNs).ok)
+        {
+            request.events = std::move (viaHost);
+            request.source = "host stream";
+        }
+    }
+
+    // Only what the device reported (Never show a value the device did not report).
+    request.device.seed = deviceStatus.seed;
+    if (deviceStatus.tempoBpm)   request.device.tempoBpm = static_cast<int> (*deviceStatus.tempoBpm);
+    if (deviceStatus.tonic)      request.device.tonic = static_cast<int> (*deviceStatus.tonic);
+    if (deviceStatus.scaleIndex) request.device.scaleIndex = static_cast<int> (*deviceStatus.scaleIndex);
+    for (const auto& engine : deviceStatus.engines)
+        request.device.engines.emplace_back (static_cast<int> (engine.index), engine.name);
+    request.device.mutedTracks = currentMutes;
+   #ifdef JucePlugin_VersionString
+    request.version = JucePlugin_VersionString;
+   #endif
+
+    const auto root = std::filesystem::path (takesFolder().getFullPathName().toStdString());
+    std::thread ([request = std::move (request), root, done = std::move (done)]
+    {
+        auto kept = rndtake::keep (request, root);
+        juce::MessageManager::callAsync ([kept = std::move (kept), done] { done (kept); });
+    }).detach();
 }
