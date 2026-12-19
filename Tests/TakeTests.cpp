@@ -7,6 +7,7 @@
 
 #include "../Source/Takes/RndTakes.h"
 #include "SmfScanner.h"
+#include "../Source/SuiteLibrary.hpp"
 
 #include <cstdio>
 #include <fstream>
@@ -200,7 +201,13 @@ static void testKeep()
     CHECK (item.find ("\"localOnly\": true") != std::string::npos);
     CHECK (item.find ("\"lanes\": \"notes,markers,seed\"") != std::string::npos);
     CHECK (item.find ("\"title\": \"RND aa442ce7, 2026-12-13 21:30\"") != std::string::npos);
-    CHECK (item.find (k.folder.string()) != std::string::npos);
+    // The folder is recorded as "~/…" when it is under the home folder, so the account name stays home
+    // (audit 2026-12-13, finding 2), and as it is otherwise. Run with HOME at the scratch folder's parent
+    // and without, both hold.
+    CHECK (item.find ("\"folder\": \"" + enkerli::suitelib::folderForItem (k.folder) + "\"") != std::string::npos);
+    if (const char* home = std::getenv ("HOME"); home != nullptr && *home != 0
+        && k.folder.string().rfind (std::string (home) + "/", 0) == 0)
+        CHECK (item.find (std::string ("\"") + home) == std::string::npos);
     CHECK_MSG (! k.call.empty(), k.callError);
     int calls = 0;
     for (const auto& f : std::filesystem::directory_iterator (lib / "calls"))

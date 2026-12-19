@@ -51,6 +51,7 @@
 #define ENKERLI_SUITE_LIBRARY_HPP_INCLUDED
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -152,17 +153,17 @@ inline bool writeNewItemIn(const fs::path& dir, const std::string& name, const s
     if (dir.empty()) { error = "no home folder to keep the library in"; return false; }
     std::error_code ec;
     fs::create_directories(dir, ec);
-    if (! fs::is_directory(dir, ec)) { error = "couldn't make " + dir.string(); return false; }
+    if (! fs::is_directory(dir, ec)) { error = "couldn't make the library's items folder"; return false; }
     const fs::path path = dir / name;
     if (fs::exists(path, ec)) { error = "the library already has " + name; return false; }
     std::FILE* f = std::fopen(path.string().c_str(), "wbx"); // x: fail if it appeared meanwhile
-    if (f == nullptr) { error = "couldn't write " + path.string(); return false; }
+    if (f == nullptr) { error = "couldn't write " + name; return false; }
     const bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
     const bool closed = std::fclose(f) == 0;
     if (! ok || ! closed)
     {
         fs::remove(path, ec);
-        error = "couldn't write " + path.string();
+        error = "couldn't write " + name;
         return false;
     }
     return true;
@@ -211,6 +212,32 @@ inline bool isLocalOnlyText(const std::string& text)
     return false;
 }
 
+/**
+ * The largest item file the library reads or copies. Items are JSON with
+ * their payload inline; the largest the suite writes today (a Consort
+ * arrangement, a take's lanes) are well under 1 MB, so this is room to grow,
+ * not a budget. It is here because, before it (security audit 2026-12-13,
+ * finding 9), a file of any size dropped in items/ was read whole into memory
+ * by every plugin that listed the library, and copied into iCloud.
+ */
+constexpr std::uintmax_t maxItemBytes = 16u * 1024u * 1024u;
+
+/**
+ * Whether this directory entry is an item file the library may read: a real
+ * file, not a link, and no larger than maxItemBytes. A link named like an item
+ * used to be followed, so it could pull any file the musicker can read into
+ * the library and on into the mirror (same finding). Links are skipped, as
+ * copyNewTree already did for moves.
+ */
+inline bool isReadableItemFile(const fs::directory_entry& entry)
+{
+    std::error_code ec;
+    if (entry.is_symlink(ec) || ec || ! entry.is_regular_file(ec) || ec)
+        return false;
+    const std::uintmax_t size = entry.file_size(ec);
+    return ! ec && size <= maxItemBytes;
+}
+
 /** A whole file's text, or false when it can't be read. */
 inline bool readWholeFile(const fs::path& file, std::string& text)
 {
@@ -243,7 +270,7 @@ inline int copyNewItemsInto(const fs::path& otherItems, const fs::path& dir, boo
     {
         const std::string name = it->path().filename().string();
         std::error_code fileEc;
-        if (! safeFileName(name) || ! it->is_regular_file(fileEc) || fs::exists(dir / name, fileEc)
+        if (! safeFileName(name) || ! isReadableItemFile(*it) || fs::exists(dir / name, fileEc)
             || isOnlyInTheCloud(it->path()))
             continue;
         std::string text, error;
@@ -588,7 +615,7 @@ inline std::vector<std::string> listItemFiles()
     for (fs::directory_iterator it(dir, ec), end; ! ec && it != end; it.increment(ec))
     {
         const std::string name = it->path().filename().string();
-        if (safeFileName(name) && it->is_regular_file(ec))
+        if (safeFileName(name) && isReadableItemFile(*it))
             out.push_back(name);
     }
     std::sort(out.begin(), out.end());
@@ -599,8 +626,13 @@ inline bool readItem(const std::string& name, std::string& text, std::string& er
 {
     if (! safeFileName(name)) { error = "not a library file name"; return false; }
     const fs::path path = itemsDir() / name;
+    // Messages name the item, never the full path: they end up in bug reports
+    // and the path carries the musicker's account name (audit finding 9).
+    std::error_code linkEc;
+    if (fs::exists(fs::symlink_status(path, linkEc)) && ! isReadableItemFile(fs::directory_entry(path, linkEc)))
+    { error = name + " is a link or larger than the library reads"; return false; }
     std::FILE* f = std::fopen(path.string().c_str(), "rb");
-    if (f == nullptr) { error = "couldn't open " + path.string(); return false; }
+    if (f == nullptr) { error = "couldn't open " + name; return false; }
     text.clear();
     char buf[16384];
     size_t n;
@@ -608,7 +640,7 @@ inline bool readItem(const std::string& name, std::string& text, std::string& er
         text.append(buf, n);
     const bool ok = ! std::ferror(f);
     std::fclose(f);
-    if (! ok) error = "couldn't read " + path.string();
+    if (! ok) error = "couldn't read " + name;
     return ok;
 }
 
@@ -632,6 +664,34 @@ inline bool writeNewItem(const std::string& name, const std::string& text, std::
 inline int copyNewItemsFrom(const fs::path& otherItems)
 {
     return copyNewItemsInto(otherItems, itemsDir());
+}
+
+/**
+ * The path a take's library item records as payload.folder: "~/" and the rest
+ * when the folder is in the home folder, else the path as it is. The account
+ * name was in every take item (/Users/<name>/Music/...), and items travel:
+ * through iCloud, into a shared zip, into a bug report (security audit
+ * 2026-12-13, finding 2). findTakeFolder below reads "~/" back, and looks
+ * under the takes folder first anyway; the Take Player matches folders by
+ * their own name. Separators are written as "/" on every platform.
+ */
+inline std::string folderForItem(const fs::path& folder)
+{
+    const std::string home = env(
+#if defined(_WIN32)
+        "USERPROFILE"
+#else
+        "HOME"
+#endif
+    );
+    const fs::path f = folder.lexically_normal();
+    if (! home.empty())
+    {
+        const fs::path rel = f.lexically_relative(fs::path(home).lexically_normal());
+        if (! rel.empty() && rel.native()[0] != '.' && ! rel.is_absolute())
+            return "~/" + rel.generic_string();
+    }
+    return f.string();
 }
 
 /**

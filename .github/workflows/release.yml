@@ -24,11 +24,11 @@ jobs:
       # one thing that actually loads them, runs audio through them, and opens
       # the WebView editor.
       pluginval: true
-      # The architecture list MUST stay quoted. cmake-args is substituted raw
-      # into a shell `run:`, so a bare semicolon would end the cmake command and
-      # try to execute `x86_64` -- yielding an arm64-only macOS build, which is
-      # useless on an Intel Mac and looks like success.
-      cmake-args: -DRND_BUILD_PROBE=OFF "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+      # Apple Silicon only, as every Mac build in the suite is (security audit
+      # 2026-12-13, finding 11: this was the one universal build). cmake-args
+      # is substituted raw into a shell `run:`, so keep anything with a
+      # semicolon in it quoted.
+      cmake-args: -DRND_BUILD_PROBE=OFF -DCMAKE_OSX_ARCHITECTURES=arm64
 
   publish:
     needs: build
@@ -43,9 +43,13 @@ jobs:
         with: { path: artifacts }
 
       - name: Package one zip per platform
+        # The tag comes in through env, not pasted into the script: a tag name
+        # is text from outside the script, and ${{ }} inside run: would execute
+        # anything shell-shaped in it (security audit 2026-12-13, finding 11).
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          TAG="${{ inputs.tag || github.ref_name }}"
           VER="${TAG#v}"
           mkdir -p dist
 
@@ -91,9 +95,9 @@ jobs:
       - name: Publish as a pre-release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          TAG="${{ inputs.tag || github.ref_name }}"
           # --prerelease is the load-bearing flag: GitHub badges it, `gh release
           # list` marks it, and updaters skip it.
           # Idempotent: re-running a release for an existing tag replaces its
