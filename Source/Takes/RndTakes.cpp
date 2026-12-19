@@ -534,7 +534,9 @@ Kept keep (const Request& r, const fs::path& takesRoot)
             .set ("provenance", Json::object().set ("license", "NOASSERTION").set ("generator", generator))
             .set ("facets", facets)
             .set ("tags", Json::array().add ("take").add ("rnd"))
-            .set ("payload", Json::object().set ("folder", dir.string()).set ("take", take));
+            .set ("payload", Json::object()
+                // "~/…", not the account name: items travel (iCloud, a zip, a bug report). Audit 2026-12-13, finding 2.
+                .set ("folder", enkerli::suitelib::folderForItem (dir)).set ("take", take));
         std::string compactStamp = stamp;
         std::replace (compactStamp.begin(), compactStamp.end(), ' ', '-');
         const std::string name = "rnd-take-" + compactStamp + "-" + id8 (id) + ".json";
