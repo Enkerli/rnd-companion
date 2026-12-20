@@ -256,12 +256,84 @@ static void testNoSeedKnown()
     enkerli::suitelib::setLibraryDir ({});
 }
 
+static void testAudio()
+{
+    using namespace rndtake;
+    // The memory: blocks at a known moment come back where they were, silence where it holds nothing.
+    static AudioMemory memory;   // static: its anchors are a large array
+    memory.prepare (1000.0);     // 1000 frames a second keeps the numbers plain
+    CHECK (memory.ready());
+    std::vector<float> left (100), right (100);
+    const std::int64_t t0 = 7000 * sec;
+    for (int b = 0; b < 30; ++b)   // three seconds, 100 frames a block, every tenth of a second
+    {
+        for (int i = 0; i < 100; ++i) { left[(size_t) i] = 0.5f; right[(size_t) i] = -0.25f; }
+        const float* ch[] = { left.data(), right.data() };
+        memory.push (t0 + b * (sec / 10), ch, 2, 100);
+    }
+    auto c = memory.between (t0 + sec, t0 + 2 * sec);
+    CHECK (c.sampleRate == 1000.0 && c.frames.size() == 2000 && c.heard == 1000);
+    CHECK (c.frames[0] == 16384 && c.frames[1] == -8192);   // 0.5 and -0.25 as 16-bit
+    // Reaching past what it holds: silence after the last frame, and heard counts only what it had.
+    c = memory.between (t0 + 2 * sec, t0 + 4 * sec);
+    CHECK (c.frames.size() == 4000 && c.heard == 1000);
+    CHECK (c.frames[2 * 999] == 16384 && c.frames[2 * 1000] == 0);
+    // Before it began: silence, then the sound where it starts.
+    c = memory.between (t0 - sec, t0 + sec);
+    CHECK (c.heard == 1000 && c.frames[0] == 0 && c.frames[2 * 1000] == 16384);
+    // One channel is heard on both sides.
+    memory.prepare (1000.0);
+    const float* mono[] = { left.data() };
+    memory.push (t0, mono, 1, 100);
+    c = memory.between (t0, t0 + sec / 10);
+    CHECK (c.heard == 100 && c.frames[1] == 16384);
+    // Gone round: only the newest five minutes are there.
+    memory.prepare (1000.0);
+    std::vector<float> block (1000, 0.1f);
+    const float* one[] = { block.data() };
+    for (int b = 0; b < 400; ++b) memory.push (t0 + b * sec, one, 1, 1000);   // 400 s into 300 s of memory
+    CHECK (memory.between (t0 + 50 * sec, t0 + 51 * sec).heard == 0);
+    CHECK (memory.between (t0 + 350 * sec, t0 + 351 * sec).heard == 1000);
+
+    // The WAV: RIFF, 16-bit stereo at the memory's rate.
+    const auto wav = wavFile (memory.between (t0 + 350 * sec, t0 + 351 * sec));
+    CHECK (wav.size() == 44 + 4000 && std::string (wav.begin(), wav.begin() + 4) == "RIFF" && std::string (wav.begin() + 8, wav.begin() + 12) == "WAVE");
+    CHECK (wav[22] == 2 && wav[24] == 0xe8 && wav[25] == 0x03 && wav[34] == 16);   // stereo, 1000 Hz, 16 bits
+
+    // Keep with the RND's sound: rnd.wav, the take's main audio lane, and the item says so.
+    const auto root = scratch ("rnd-take-test-audio");
+    enkerli::suitelib::setLibraryDir (root / "library");
+    Request r;
+    note (r.events, t0 + 360 * sec, sec, 1, 60);
+    r.nowNs = t0 + 362 * sec;
+    r.folderStamp = "2026-12-20 10-00-00";
+    const auto s = chooseStretch (r.events, r.seeds, r.nowNs);
+    r.audio = memory.between (s.start, s.end);
+    const auto k = keep (r, root / "Takes");
+    CHECK_MSG (k.ok, k.error);
+    CHECK (k.audio && std::filesystem::exists (k.folder / "rnd.wav"));
+    const auto take = slurp (k.folder / "take.json");
+    CHECK (take.find ("\"file\": \"rnd.wav\"") != std::string::npos && take.find ("\"role\": \"main\"") != std::string::npos);
+    std::string item;
+    for (const auto& f : std::filesystem::directory_iterator (root / "library" / "items")) item = slurp (f.path());
+    CHECK (item.find ("\"lanes\": \"notes,audio\"") != std::string::npos && item.find ("\"audio\": true") != std::string::npos);
+    // Without sound in memory for the stretch: no rnd.wav, no audio lane, as before.
+    Request quiet = r;
+    quiet.audio = memory.between (t0, t0 + sec);   // long gone
+    quiet.folderStamp = "2026-12-20 10-01-00";
+    const auto q = keep (quiet, root / "Takes");
+    CHECK (q.ok && ! q.audio && ! std::filesystem::exists (q.folder / "rnd.wav"));
+    CHECK (slurp (q.folder / "take.json").find ("\"kind\": \"audio\"") == std::string::npos);
+    enkerli::suitelib::setLibraryDir ({});
+}
+
 int main()
 {
     testMemory();
     testStretch();
     testKeep();
     testNoSeedKnown();
+    testAudio();
     std::printf ("\n%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }
