@@ -140,6 +140,22 @@ void CompanionModel::sendReverb (int value, bool announce)
         log ("Reverb " + juce::String (value) + " (analog mix out only, USB stems stay dry)");
 }
 
+bool CompanionModel::listenToRndSound (bool now)
+{
+    if (deviceAudio.isOpen())
+        return true;
+    const auto t = juce::Time::getMillisecondCounter();
+    if (! now && lastSoundTryMs != 0 && t - lastSoundTryMs < 10000)
+        return false;   // scanning audio devices isn't free: not on every tick
+    lastSoundTryMs = t;
+    if (deviceAudio.openRnd())
+    {
+        log ("Listening to the RND's sound for takes (" + deviceAudio.deviceName() + ")");
+        return true;
+    }
+    return false;
+}
+
 bool CompanionModel::autoConnectIfIdle()
 {
     if (deviceLink.hasInput() || deviceLink.hasOutput())
@@ -288,6 +304,10 @@ void CompanionModel::restoreSeed (std::uint32_t seed) noexcept
 
 void CompanionModel::timerCallback()
 {
+    // The RND's sound, once its MIDI port is open (so it is plugged in): no audio device scans otherwise.
+    if (deviceLink.hasInput() && ! deviceAudio.isOpen())
+        listenToRndSound();
+
     // A session's seed waits here until something can carry it: the host
     // stream is always there to queue into; our own port only once opened
     // (the editor opens it, so a closed window keeps the seed waiting).
@@ -370,6 +390,11 @@ void CompanionModel::keepTake (std::function<void (const rndtake::Kept&)> done)
             request.source = "host stream";
         }
     }
+
+    // The RND's sound over the same stretch, when its audio input is open (DeviceAudio).
+    if (deviceSound.ready())
+        if (const auto s = rndtake::chooseStretch (request.events, request.seeds, request.nowNs); s.ok)
+            request.audio = deviceSound.between (s.start, s.end);
 
     // Only what the device reported (Never show a value the device did not report).
     request.device.seed = deviceStatus.seed;

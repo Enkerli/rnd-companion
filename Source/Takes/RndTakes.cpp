@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <fstream>
 #include <map>
@@ -288,6 +289,113 @@ std::string trackName (const Request& r, int channel, const std::vector<std::pai
 
 std::string seedText (std::uint32_t seed) { return rnd::formatSeed (seed); }
 
+//==============================================================================
+// The RND's sound
+
+namespace
+{
+std::int16_t s16 (float v) noexcept
+{
+    const float c = v > 1.0f ? 1.0f : (v < -1.0f ? -1.0f : v);
+    return static_cast<std::int16_t> (std::lround (c * 32767.0f));
+}
+}
+
+void AudioMemory::prepare (double sampleRate)
+{
+    rate = sampleRate > 0.0 ? sampleRate : 0.0;
+    frames = rate > 0.0 ? static_cast<std::size_t> (rate * kSeconds) : 0;
+    ring.assign (frames * 2, 0);
+    written.store (0, std::memory_order_release);
+    anchorCount.store (0, std::memory_order_release);
+}
+
+void AudioMemory::push (std::int64_t blockNs, const float* const* channels, int numChannels, int numFrames) noexcept
+{
+    if (! ready() || channels == nullptr || numChannels < 1 || numFrames <= 0 || channels[0] == nullptr)
+        return;
+    const float* left = channels[0];
+    const float* right = numChannels > 1 && channels[1] != nullptr ? channels[1] : left;
+    const auto w = written.load (std::memory_order_relaxed);
+    const auto ac = anchorCount.load (std::memory_order_relaxed);
+    if (ac == 0 || w - anchors[static_cast<std::size_t> ((ac - 1) % kAnchors)].frame >= static_cast<std::uint64_t> (rate))
+    {
+        anchors[static_cast<std::size_t> (ac % kAnchors)] = { w, blockNs };
+        anchorCount.store (ac + 1, std::memory_order_release);
+    }
+    for (int i = 0; i < numFrames; ++i)
+    {
+        const auto at = static_cast<std::size_t> ((w + static_cast<std::uint64_t> (i)) % frames) * 2;
+        ring[at] = s16 (left[i]);
+        ring[at + 1] = s16 (right[i]);
+    }
+    written.store (w + static_cast<std::uint64_t> (numFrames), std::memory_order_release);
+}
+
+AudioMemory::Clip AudioMemory::between (std::int64_t fromNs, std::int64_t toNs) const
+{
+    Clip c;
+    c.sampleRate = rate;
+    if (! ready() || toNs <= fromNs)
+        return c;
+    const auto want = static_cast<std::size_t> (std::llround (static_cast<double> (toNs - fromNs) * rate / 1.0e9));
+    c.frames.assign (want * 2, 0);
+    const auto w = written.load (std::memory_order_acquire);
+    const auto ac = anchorCount.load (std::memory_order_acquire);
+    if (w == 0 || ac == 0)
+        return c;
+
+    // The anchor nearest the start: the device's clock and the shared one drift apart a little over minutes.
+    Anchor best = anchors[static_cast<std::size_t> ((ac - 1) % kAnchors)];
+    for (std::uint64_t k = ac > static_cast<std::uint64_t> (kAnchors) ? ac - kAnchors : 0; k < ac; ++k)
+    {
+        const auto& a = anchors[static_cast<std::size_t> (k % kAnchors)];
+        if (std::llabs (a.ns - fromNs) < std::llabs (best.ns - fromNs)) best = a;
+    }
+    const auto first = static_cast<std::int64_t> (best.frame)
+                     + static_cast<std::int64_t> (std::llround (static_cast<double> (fromNs - best.ns) * rate / 1.0e9));
+    const auto oldest = static_cast<std::int64_t> (w > frames ? w - frames : 0);
+    std::int64_t lo = -1, hi = -1;   // the frames copied, [lo, hi)
+    for (std::size_t i = 0; i < want; ++i)
+    {
+        const auto f = first + static_cast<std::int64_t> (i);
+        if (f < oldest || f >= static_cast<std::int64_t> (w)) continue;
+        const auto at = static_cast<std::size_t> (f % static_cast<std::int64_t> (frames)) * 2;
+        c.frames[i * 2] = ring[at];
+        c.frames[i * 2 + 1] = ring[at + 1];
+        if (lo < 0) lo = f;
+        hi = f + 1;
+    }
+    if (lo < 0)
+        return c;
+    // The writer may have gone round over the oldest of them while they were copied: those are left silent.
+    const auto now = written.load (std::memory_order_acquire);
+    const auto safe = static_cast<std::int64_t> (now > frames ? now - frames : 0);
+    for (auto f = lo; f < std::min (hi, safe); ++f)
+    {
+        const auto i = static_cast<std::size_t> (f - first);
+        c.frames[i * 2] = c.frames[i * 2 + 1] = 0;
+    }
+    c.heard = static_cast<std::size_t> (hi - std::max (lo, safe) > 0 ? hi - std::max (lo, safe) : 0);
+    return c;
+}
+
+std::vector<std::uint8_t> wavFile (const AudioMemory::Clip& clip)
+{
+    const auto bytes = static_cast<std::uint32_t> (clip.frames.size() * 2);
+    const auto sr = static_cast<std::uint32_t> (std::lround (clip.sampleRate));
+    std::vector<std::uint8_t> o;
+    o.reserve (44 + bytes);
+    const auto tag = [&o] (const char* t) { o.insert (o.end(), t, t + 4); };
+    const auto le32 = [&o] (std::uint32_t v) { for (int i = 0; i < 4; ++i) o.push_back (static_cast<std::uint8_t> (v >> (8 * i))); };
+    const auto le16 = [&o] (std::uint16_t v) { o.push_back (static_cast<std::uint8_t> (v)); o.push_back (static_cast<std::uint8_t> (v >> 8)); };
+    tag ("RIFF"); le32 (36 + bytes); tag ("WAVE");
+    tag ("fmt "); le32 (16); le16 (1); le16 (2); le32 (sr); le32 (sr * 4); le16 (4); le16 (16);
+    tag ("data"); le32 (bytes);
+    for (const auto v : clip.frames) le16 (static_cast<std::uint16_t> (v));
+    return o;
+}
+
 std::vector<Event> NoteMemory::since (std::int64_t fromNs) const
 {
     const auto end = count.load (std::memory_order_acquire);
@@ -431,6 +539,19 @@ Kept keep (const Request& r, const fs::path& takesRoot)
         return k;
     }
 
+    // rnd.wav: the RND's own sound over the same stretch, when its audio input was open.
+    const bool hasAudio = r.audio && r.audio->heard > 0 && r.audio->sampleRate > 0.0;
+    if (hasAudio)
+    {
+        const auto wav = wavFile (*r.audio);
+        if (! writeFile (dir / "rnd.wav", std::string (wav.begin(), wav.end())))
+        {
+            k.error = "Could not write " + (dir / "rnd.wav").string();
+            return k;
+        }
+        k.audio = true;
+    }
+
     // state/rnd.json: the seed, and only what the device reported about it.
     const bool hasState = ! seeds.empty();
     if (hasState)
@@ -488,6 +609,9 @@ Kept keep (const Request& r, const fs::path& takesRoot)
     for (std::size_t n = 0; n < channels.size(); ++n)
         lanes.add (Json::object().set ("id", "track-" + std::to_string (channels[n])).set ("kind", "notes")
                        .set ("name", trackName (r, channels[n], seeds)).set ("track", static_cast<int> (n + 1)));
+    if (hasAudio)   // the take's clock: what the RND played, as it sounded
+        lanes.add (Json::object().set ("id", "rnd-audio").set ("kind", "audio").set ("name", "RND (its own sound)")
+                       .set ("file", "rnd.wav").set ("role", "main"));
     if (! seeds.empty())
     {
         lanes.add (Json::object().set ("id", "seeds").set ("kind", "markers").set ("name", "Seeds").set ("track", 0));
@@ -511,9 +635,10 @@ Kept keep (const Request& r, const fs::path& takesRoot)
     // The library item: kind clip, format mtilt-take, take.json inline (LIBRARY_SPEC §8).
     {
         std::string laneKinds;
-        for (const char* kind : { "notes", "markers", "seed" })
+        for (const char* kind : { "notes", "audio", "markers", "seed" })
         {
-            const bool has = std::string (kind) == "notes" ? ! channels.empty() : ! seeds.empty();
+            const std::string kd (kind);
+            const bool has = kd == "notes" ? ! channels.empty() : kd == "audio" ? hasAudio : ! seeds.empty();
             if (has) laneKinds += (laneKinds.empty() ? "" : ",") + std::string (kind);
         }
         auto facets = Json::object();
@@ -521,6 +646,7 @@ Kept keep (const Request& r, const fs::path& takesRoot)
             .set ("lanes", laneKinds).set ("keep", s.reach);
         if (! seeds.empty()) facets.set ("seed", seedText (seeds.front().second));
         facets.set ("tracks", static_cast<int> (channels.size()));
+        if (hasAudio) facets.set ("audio", true);
         facets.set ("localOnly", true);   // your own playing: kept here, never published by the library
 
         auto generator = Json::object().set ("app", "rnd-companion");

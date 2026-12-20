@@ -20,11 +20,18 @@
 // format mtilt-take), so the Take Player and a search find it. A take is
 // kept even when the library can't be written; the result then says why.
 //
+// The RND's own sound: the RND is a USB audio interface too, and the companion
+// opens its audio input the way it opens its MIDI port (DeviceAudio), into a
+// rolling memory of its own (AudioMemory, five minutes). Keep cuts the same
+// stretch from it and writes it beside take.mid as rnd.wav, the take's `main`
+// audio lane, so the take carries what the RND played as you heard it, and
+// the Take Player plays it, sends it to the host and draws its spectrogram.
+//
 // "Layered": once the take is written, Keep leaves a keep call (§8.1) for the
 // same stretch on the shared clock. A piece that keeps its own memory of
 // sound, such as Cushion placed on the RND's audio in a host, answers it by
-// adding its sound to the same take folder. The companion is a MIDI plugin and
-// hears no sound itself; that is how an RND take gets audio.
+// adding its sound to the same take folder (its dry and wet sound, beside
+// the RND's own).
 //
 // How far back Keep reaches: since the seed last changed (a new seed is a new
 // patch, so that is where "this" starts), trimmed to the notes, and at most
@@ -106,6 +113,55 @@ private:
     std::atomic<std::uint64_t> count { 0 };
 };
 
+/// A rolling memory of sound (the RND's audio input), written by ONE thread
+/// (the audio device's callback) and read by another. Stereo, 16-bit, so five
+/// minutes at 48 kHz is about 58 MB, allocated only once a device opens.
+/// push never allocates or locks. Each second it notes which frame arrived
+/// when on the shared clock, so a stretch of the shared clock (a take) can be
+/// cut out of it; a frame the writer overwrites during a read is left silent
+/// rather than read torn.
+class AudioMemory
+{
+public:
+    static constexpr double kSeconds = 300.0;
+
+    /// Before the device starts (not while it runs): makes room for kSeconds
+    /// at this rate, and forgets what was there.
+    void prepare (double sampleRate);
+    bool ready() const noexcept { return rate > 0.0 && frames > 0; }
+    double sampleRate() const noexcept { return rate; }
+
+    /// The device's block, which began arriving at `blockNs` on the shared
+    /// clock. One channel is played on both sides; more than two: the first two.
+    void push (std::int64_t blockNs, const float* const* channels, int numChannels, int numFrames) noexcept;
+
+    /// What the memory holds between two moments of the shared clock, as
+    /// 16-bit stereo frames (L, R, L, R…), with silence where it holds
+    /// nothing (before the memory reaches, or after the last frame).
+    /// `heard` is how many frames came from the memory.
+    struct Clip
+    {
+        double sampleRate = 0.0;
+        std::vector<std::int16_t> frames;
+        std::size_t heard = 0;
+    };
+    Clip between (std::int64_t fromNs, std::int64_t toNs) const;
+
+private:
+    struct Anchor { std::uint64_t frame = 0; std::int64_t ns = 0; };
+    static constexpr int kAnchors = 1 << 13;   // one a second: more than two hours of them
+
+    std::vector<std::int16_t> ring;            // interleaved stereo
+    std::size_t frames = 0;
+    double rate = 0.0;
+    std::atomic<std::uint64_t> written { 0 };  // frames ever written
+    std::array<Anchor, kAnchors> anchors {};
+    std::atomic<std::uint64_t> anchorCount { 0 };
+};
+
+/// The take's sound as a WAV file: 16-bit PCM stereo.
+std::vector<std::uint8_t> wavFile (const AudioMemory::Clip&);
+
 /// The device moved to a seed at this moment (the shared clock).
 struct SeedAt
 {
@@ -136,6 +192,9 @@ struct Request
     std::string whenIso;             ///< the same moment as UTC ISO 8601; empty: now
     std::string folderStamp;         ///< "yyyy-mm-dd hh-mm-ss", local time; empty: now
     std::string version;             ///< the plugin's version, for the item's provenance
+    /// The RND's own sound over the take's stretch (chooseStretch's start to
+    /// end), when the companion had its audio input open; empty otherwise.
+    std::optional<AudioMemory::Clip> audio;
 };
 
 /// The stretch a Keep covers, on the shared clock.
@@ -160,6 +219,7 @@ struct Kept
     std::string takeJson;            ///< the manifest as written
     double seconds = 0;
     int notes = 0, tracks = 0;
+    bool audio = false;              ///< rnd.wav was written: the take holds the RND's sound
     std::string item, itemError;     ///< the library item's file name, or why there is none
     std::string call, callError;     ///< the keep call's id, or why there is none
 };

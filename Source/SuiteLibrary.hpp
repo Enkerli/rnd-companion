@@ -500,17 +500,34 @@ inline fs::path libraryDir()
 
 /**
  * The takes folder (it may not exist yet): each piece keeps its takes in
- * <this>/<Piece>/. ENKERLI_TAKES_DIR, then a location chosen on this computer
- * (when its folder is here), then <Music>/MTILT/Takes. Call it right before
- * writing a take: when the chosen folder is away it notes that the take will
- * need copying over once it is back.
+ * <this>/<Piece>/. ENKERLI_TAKES_DIR, then on the iPad the suite's App Group
+ * (<shared container>/Takes, once the shell called setSharedContainer(), so
+ * the Take Player and every other suite app see each other's takes, as they
+ * do the library), then a location chosen on this computer (when its folder
+ * is here), then <Music>/MTILT/Takes. Call it right before writing a take:
+ * when the chosen folder is away it notes that the take will need copying
+ * over once it is back.
  */
 inline fs::path takesDir()
 {
     const std::string over = env("ENKERLI_TAKES_DIR");
     if (! over.empty())
         return fs::path(over);
-    if (sharedContainerSlot().empty())
+    if (! sharedContainerSlot().empty())
+    {
+        // Takes this app kept in its own folder before it joined the group go over once per run, none replaced.
+        const fs::path shared = sharedContainerSlot() / "Takes";
+        static std::mutex once;
+        static fs::path copiedInto;
+        const std::lock_guard<std::mutex> hold(once);
+        if (copiedInto != shared)
+        {
+            copiedInto = shared;
+            int failed = 0;
+            copyNewTree(platformTakesDir(), shared, failed);
+        }
+        return shared;
+    }
     {
         const fs::path chosen = chosenFolder();
         if (isChosenFolderHere(chosen))
@@ -693,6 +710,27 @@ inline std::string folderForItem(const fs::path& folder)
     }
     return f.string();
 }
+
+/**
+ * A take folder's own files, by name. A take's files are named after its
+ * folder ("<yyyy-mm-dd hh-mm-ss> <name>.json", ".mid", ".wav"…), so a file
+ * that leaves its folder still says which take it is (Alex, 2026-12-20; Vane
+ * writes so since then); older takes use take.json and take.mid. The
+ * manifest is "<folder name>.json", else take.json; the MIDI "<folder
+ * name>.mid", else take.mid. Empty when there is none.
+ */
+inline fs::path takeFileNamed(const fs::path& dir, const char* ext, const char* older)
+{
+    std::error_code ec;
+    const fs::path own = dir / (dir.filename().string() + ext);
+    if (! dir.filename().empty() && fs::is_regular_file(own, ec)) return own;
+    const fs::path old = dir / older;
+    return fs::is_regular_file(old, ec) ? old : fs::path();
+}
+inline fs::path takeManifest(const fs::path& dir) { return takeFileNamed(dir, ".json", "take.json"); }
+inline fs::path takeMidi(const fs::path& dir) { return takeFileNamed(dir, ".mid", "take.mid"); }
+/** A take folder holds a manifest or a MIDI file, by either name. */
+inline bool isTakeFolder(const fs::path& dir) { return ! takeManifest(dir).empty() || ! takeMidi(dir).empty(); }
 
 /**
  * Where a take's folder is, from the path its library item gives
