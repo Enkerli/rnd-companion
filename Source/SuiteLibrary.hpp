@@ -712,6 +712,27 @@ inline std::string folderForItem(const fs::path& folder)
 }
 
 /**
+ * A take folder's own files, by name. A take's files are named after its
+ * folder ("<yyyy-mm-dd hh-mm-ss> <name>.json", ".mid", ".wav"…), so a file
+ * that leaves its folder still says which take it is (Alex, 2026-12-20; Vane
+ * writes so since then); older takes use take.json and take.mid. The
+ * manifest is "<folder name>.json", else take.json; the MIDI "<folder
+ * name>.mid", else take.mid. Empty when there is none.
+ */
+inline fs::path takeFileNamed(const fs::path& dir, const char* ext, const char* older)
+{
+    std::error_code ec;
+    const fs::path own = dir / (dir.filename().string() + ext);
+    if (! dir.filename().empty() && fs::is_regular_file(own, ec)) return own;
+    const fs::path old = dir / older;
+    return fs::is_regular_file(old, ec) ? old : fs::path();
+}
+inline fs::path takeManifest(const fs::path& dir) { return takeFileNamed(dir, ".json", "take.json"); }
+inline fs::path takeMidi(const fs::path& dir) { return takeFileNamed(dir, ".mid", "take.mid"); }
+/** A take folder holds a manifest or a MIDI file, by either name. */
+inline bool isTakeFolder(const fs::path& dir) { return ! takeManifest(dir).empty() || ! takeMidi(dir).empty(); }
+
+/**
  * Where a take's folder is, from the path its library item gives
  * (payload.folder). Items are never rewritten, so after a move that path still
  * names the old place. A take folder is <Piece>/<date time name>, so the same
