@@ -10,6 +10,7 @@
 // depends on host routing is a plugin that does not work there. Owning the port
 // directly works everywhere, which is why it is the default.
 
+#include "DeviceAudio.h"
 #include "DeviceLink.h"
 #include "RndCommands.h"
 #include "SeedLibrary.h"
@@ -98,6 +99,11 @@ public:
     /// Returns true when it connected something.
     bool autoConnectIfIdle();
 
+    /// The RND's sound (DeviceAudio): opens its audio input when it isn't open
+    /// yet, at most every ten seconds unless `now`. True when it is open.
+    bool listenToRndSound (bool now = false);
+    bool hearsRndSound() const noexcept { return deviceAudio.isOpen(); }
+
     /// Called by whichever transport received it. Message thread only.
     void handleMessage (const rnd::Message&);
 
@@ -135,6 +141,11 @@ private:
     /// in the host's stream (audio thread). One writer each.
     rndtake::NoteMemory directNotes, hostNotes;
     std::vector<rndtake::SeedAt> seedChanges;          // message thread
+
+    /// The RND's sound, from its own audio input (device thread writes, message thread reads).
+    rndtake::AudioMemory deviceSound;
+    DeviceAudio deviceAudio { deviceSound };
+    juce::uint32 lastSoundTryMs = 0;
     std::optional<std::vector<int>> currentMutes;      // message thread; reset by a new seed
 
     /// Guards the auto-capture against the device's repeated status broadcasts.

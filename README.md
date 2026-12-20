@@ -180,6 +180,7 @@ format (mtilt-suite `docs/LIBRARY_SPEC.md` §8):
 ~/Music/MTILT/Takes/RND Companion/<date time> RND <seed>/
   take.json       a notes lane per track that played, the seeds as markers, a seed lane
   take.mid        type 1: tempo and seed markers, then one track per RND track
+  rnd.wav         the RND's own sound over the same stretch (its main audio lane)
   state/rnd.json  the seed, and only what the device itself reported about it
                   (tempo, tonic, scale, engines), plus the tracks you had muted
 ```
@@ -188,10 +189,19 @@ It is announced to the suite library with one item (kind `clip`, format
 `mtilt-take`), so the Take Player lists and plays it. On iPad the folder is the
 app's own `Documents/MTILT/Takes` until the suite's App Group reaches this plugin. On a desktop the folder moves with the library when it is moved (LIBRARY_SPEC §10).
 
-**Sound in the same take.** The companion hears no audio. Keep also leaves a
-keep call (§8.1) for the same stretch, so a piece that keeps its own memory of
-sound, such as Cushion placed on the RND's audio in the same host, adds that
-sound to the take folder.
+**Sound in the same take.** The RND is a USB audio interface as well as a MIDI
+one, so once its MIDI port is open the companion opens its audio input too
+(input only: the host keeps it as its interface) and remembers the last five
+minutes of its sound. Keep cuts the take's stretch from that memory into
+`rnd.wav`, the take's `main` audio lane: the Take Player plays it, sends it to
+the host and draws its spectrogram. Where the memory doesn't reach back far
+enough, the start is silent. On a Mac the host (or the app) asks once for the
+microphone; if that is refused, or on the iPad (an AUv3 can't open a device),
+takes hold notes only, and the log says so after Keep.
+
+Keep also leaves a keep call (§8.1) for the same stretch, so a piece that keeps
+its own memory of sound, such as Cushion placed on the RND's audio in the same
+host, adds its sound too (its dry and wet sound, beside the RND's own).
 
 `take.mid` is written at 120 BPM with its times right in seconds: the tempo the
 RND reports has not been shown to match its note grid (PROTOCOL.md), so the take

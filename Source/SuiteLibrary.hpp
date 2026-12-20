@@ -500,17 +500,34 @@ inline fs::path libraryDir()
 
 /**
  * The takes folder (it may not exist yet): each piece keeps its takes in
- * <this>/<Piece>/. ENKERLI_TAKES_DIR, then a location chosen on this computer
- * (when its folder is here), then <Music>/MTILT/Takes. Call it right before
- * writing a take: when the chosen folder is away it notes that the take will
- * need copying over once it is back.
+ * <this>/<Piece>/. ENKERLI_TAKES_DIR, then on the iPad the suite's App Group
+ * (<shared container>/Takes, once the shell called setSharedContainer(), so
+ * the Take Player and every other suite app see each other's takes, as they
+ * do the library), then a location chosen on this computer (when its folder
+ * is here), then <Music>/MTILT/Takes. Call it right before writing a take:
+ * when the chosen folder is away it notes that the take will need copying
+ * over once it is back.
  */
 inline fs::path takesDir()
 {
     const std::string over = env("ENKERLI_TAKES_DIR");
     if (! over.empty())
         return fs::path(over);
-    if (sharedContainerSlot().empty())
+    if (! sharedContainerSlot().empty())
+    {
+        // Takes this app kept in its own folder before it joined the group go over once per run, none replaced.
+        const fs::path shared = sharedContainerSlot() / "Takes";
+        static std::mutex once;
+        static fs::path copiedInto;
+        const std::lock_guard<std::mutex> hold(once);
+        if (copiedInto != shared)
+        {
+            copiedInto = shared;
+            int failed = 0;
+            copyNewTree(platformTakesDir(), shared, failed);
+        }
+        return shared;
+    }
     {
         const fs::path chosen = chosenFolder();
         if (isChosenFolderHere(chosen))

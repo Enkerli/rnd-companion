@@ -160,7 +160,7 @@ enkerli::BridgedWebView::EventMap CompanionEditor::makeEvents()
             { model.link().openInput (v.getProperty ("id", "").toString()); pushPorts(); } },
         { "openOutput", [this] (const juce::var& v)
             { model.link().openOutput (v.getProperty ("id", "").toString()); pushPorts(); } },
-        { "findDevice", [this] (const juce::var&) { model.link().connectToRnd(); pushPorts(); } },
+        { "findDevice", [this] (const juce::var&) { model.link().connectToRnd(); model.listenToRndSound (true); pushPorts(); } },
         { "rescan",     [this] (const juce::var&) { pushPorts(); } },
 
         // ── Takes ───────────────────────────────────────────────────────────
@@ -180,11 +180,12 @@ enkerli::BridgedWebView::EventMap CompanionEditor::makeEvents()
                         { "seconds", kept.seconds },
                         { "notes", kept.notes },
                         { "tracks", kept.tracks },
+                        { "audio", kept.audio },
                         { "libraryItem", juce::String (kept.item) },
                         { "libraryError", juce::String (kept.itemError) },
                         { "keepCall", juce::String (kept.call) },
                     }));
-                    safe->log (kept.ok ? "Kept " + juce::File (folder).getFileName()
+                    safe->log (kept.ok ? "Kept " + juce::File (folder).getFileName() + (kept.audio ? " with the RND's sound" : " (notes only: the RND's audio input isn't open)")
                                              + (kept.item.empty() ? " (not in the library: " + juce::String (kept.itemError) + ")" : juce::String())
                                        : "Nothing kept: " + juce::String (kept.error));
                 });

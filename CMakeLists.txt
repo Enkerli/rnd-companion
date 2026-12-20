@@ -137,6 +137,17 @@ if(RND_BUILD_APP)
         add_dependencies(RndCompanion RndCompanionBuildStamp)
         target_include_directories(RndCompanion PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
+        # The Mac app opens the RND's audio input for takes (Source/App/DeviceAudio.h), so macOS asks for the
+        # microphone once and needs a reason to show. The suite helper keeps the permission off for every piece;
+        # this adds the reason to the standalone app only, then signs it again (ad hoc; the installer signs it properly).
+        if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND TARGET RndCompanion_Standalone)
+            set(_plist "$<TARGET_BUNDLE_DIR:RndCompanion_Standalone>/Contents/Info.plist")
+            add_custom_command(TARGET RndCompanion_Standalone POST_BUILD
+                COMMAND plutil -replace NSMicrophoneUsageDescription -string "RND Companion listens to the sound of the RND so a take keeps what it played." "${_plist}"
+                COMMAND codesign --force --sign - "$<TARGET_BUNDLE_DIR:RndCompanion_Standalone>"
+                VERBATIM)
+        endif()
+
 # ── The WebUI ────────────────────────────────────────────────────────────────
 # The UI is an app in the monorepo (mtilt-suite/apps/rnd-companion), like the
 # other five the plugins embed. This locates it, bundles it with esbuild, and
@@ -228,6 +239,7 @@ endif()
             Source/Plugin/CompanionEditor.cpp
             Source/App/CompanionModel.cpp
             Source/App/DeviceLink.cpp
+            Source/App/DeviceAudio.cpp
             Source/App/RndCommands.cpp
             Source/App/SeedLibrary.cpp
             Source/Takes/RndTakes.cpp)
