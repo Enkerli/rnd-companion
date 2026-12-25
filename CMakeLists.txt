@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(RndCompanion VERSION 0.1.0 LANGUAGES C CXX)
+project(RndCompanion VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED YES)
@@ -116,7 +116,7 @@ if(RND_BUILD_APP)
             PRODUCT_NAME "RND Companion"
             PLUGIN_CODE  Rndc
             BUNDLE_ID    "com.enkerli.RndCompanion"
-            VERSION      "0.1.0"
+            VERSION      "${PROJECT_VERSION}"
             ICON_BIG     "${CMAKE_CURRENT_SOURCE_DIR}/Assets/icon.png"
             DESCRIPTION  "Capture, send and curate patch seeds on a Cymaforma RND Synth")
 
