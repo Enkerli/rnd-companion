@@ -3,7 +3,9 @@
 Capture and send patch seeds on a [Cymaforma RND Synth](https://www.cymaforma.com/rnd-synth),
 and keep a curated library of the ones worth remembering.
 
-Part of the [MTILT Suite](https://github.com/Enkerli/mtilt-suite). Public domain (Unlicense).
+Part of the [MTILT Suite](https://github.com/Enkerli/mtilt-suite). Its own code is public domain
+(the Unlicense); the built plugin and app also contain JUCE and other
+people's code (see [License](#license)).
 
 ## Two transports, and why
 
@@ -243,3 +245,12 @@ metadata comes from what the hardware actually reported. See the last section of
 - [ ] Controller channel routing
 - [ ] MIDI clock toggle, once the tempo field is calibrated
 - [ ] BIP39 three-word seed phrases, to match how Seed Lab writes them
+
+## License
+
+RND Companion's own code is public domain: the Unlicense ([LICENSE](LICENSE)).
+The plugins and apps built from it also contain JUCE 9, which the suite
+uses under the AGPLv3 (so each such build as a whole is AGPLv3, with its
+source public), and other people's code under its own licences (the CLAP and VST3 SDKs, and what JUCE bundles). The suite's
+installers carry their notices in a `LICENCES.txt`; the suite-wide overview,
+public-domain material included, is at <https://mtilt.ca/doc.html?p=licences>.
